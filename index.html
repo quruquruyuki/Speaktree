@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="マインドマップボイス">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff">
+<title>マインドマップボイス</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<style>
+  :root { --fg:#2f3437; --sub:#7b8085; --line:#e6e7e9; --bg:#fff; --soft:#f5f6f7; --red:#e03e3e; --accent:#3b6fe0; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { touch-action:manipulation; height:100%; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif; color:var(--fg); background:var(--bg); font-size:16px; line-height:1.55; overscroll-behavior:none; }
+  header { position:sticky; top:0; background:rgba(255,255,255,.96); backdrop-filter:blur(8px); border-bottom:1px solid var(--line);
+    padding:calc(env(safe-area-inset-top) + 8px) 10px 8px; display:flex; align-items:center; gap:6px; z-index:5; }
+  header h1 { font-size:17px; margin:0; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  header small { color:var(--sub); font-size:12px; white-space:nowrap; }
+  button { font:inherit; color:inherit; background:none; border:1px solid var(--line); border-radius:10px; padding:8px 12px; cursor:pointer; }
+  button.primary { background:var(--fg); color:#fff; border-color:var(--fg); }
+  button.danger { color:var(--red); }
+  button:disabled { opacity:.4; }
+  .icon { border:none; font-size:20px; padding:6px 8px; line-height:1; }
+  .hidden { display:none !important; }
+  .hint { color:var(--sub); font-size:13px; line-height:1.6; }
+  textarea, input { font-size:16px !important; width:100%; font-family:inherit; line-height:1.6; border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:#fff; color:inherit; }
+  textarea { min-height:110px; resize:vertical; }
+  .err { color:var(--red); font-size:13px; margin-top:8px; }
+  .spin { width:14px; height:14px; border:2px solid var(--line); border-top-color:var(--fg); border-radius:50%; animation:sp 1s linear infinite; display:inline-block; vertical-align:-2px; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+
+  /* ログイン */
+  .login { max-width:360px; margin:60px auto 0; padding:0 16px; }
+  .login input { margin-top:10px; }
+  .login button { width:100%; margin-top:14px; padding:12px; }
+
+  /* 一覧 */
+  #home main { padding:16px; padding-bottom:calc(env(safe-area-inset-bottom) + 110px); max-width:720px; margin:0 auto; }
+  .maps { display:flex; flex-direction:column; gap:8px; margin-top:6px; }
+  .mapItem { display:flex; align-items:center; gap:12px; text-align:left; width:100%; padding:12px 14px; border-radius:12px; }
+  .mapItem .dot { width:34px; height:34px; border-radius:10px; flex:none; display:grid; place-items:center; font-size:18px; }
+  .mapItem b { display:block; font-weight:600; }
+  .mapItem span { color:var(--sub); font-size:13px; }
+  .empty { color:var(--sub); padding:40px 10px; text-align:center; line-height:1.8; }
+  .fab { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 20px); z-index:6;
+    background:var(--fg); color:#fff; border:none; border-radius:999px; padding:14px 24px; font-size:17px; font-weight:600; box-shadow:0 6px 20px rgba(0,0,0,.18); display:flex; gap:8px; align-items:center; }
+
+  /* マップ */
+  #mapView { position:fixed; inset:0; display:flex; flex-direction:column; }
+  #stage { flex:1; position:relative; overflow:hidden; background:#fbfbfa; touch-action:none; }
+  #stage svg { width:100%; height:100%; display:block; user-select:none; -webkit-user-select:none; }
+  #outline { flex:1; overflow:auto; padding:12px 12px 160px; -webkit-overflow-scrolling:touch; }
+  .orow { display:flex; align-items:flex-start; gap:8px; padding:7px 8px; border-radius:8px; cursor:pointer; }
+  .orow.sel { background:#eaf0fd; }
+  .orow .b { width:8px; height:8px; border-radius:50%; margin-top:9px; flex:none; }
+  .orow .tw { flex:none; width:18px; color:var(--sub); font-size:12px; margin-top:3px; text-align:center; }
+  .orow .t { flex:1; min-width:0; word-break:break-word; }
+  .orow.d0 .t { font-weight:700; font-size:18px; }
+  .orow.d1 .t { font-weight:600; }
+  .orow.new .t { background:#fff3c4; border-radius:4px; }
+  .seg { display:flex; border:1px solid var(--line); border-radius:9px; overflow:hidden; }
+  .seg button { border:none; border-radius:0; padding:5px 10px; font-size:13px; }
+  .seg button.on { background:var(--fg); color:#fff; }
+
+  .bottom { position:absolute; left:0; right:0; bottom:0; padding:10px 10px calc(env(safe-area-inset-bottom) + 10px); display:flex; flex-direction:column; gap:8px; pointer-events:none; z-index:4; }
+  .bottom > * { pointer-events:auto; }
+  .tools { display:flex; gap:6px; overflow-x:auto; padding:6px; background:rgba(255,255,255,.97); border:1px solid var(--line); border-radius:14px; box-shadow:0 4px 16px rgba(0,0,0,.08); -webkit-overflow-scrolling:touch; }
+  .tools button { flex:none; padding:8px 11px; font-size:14px; white-space:nowrap; background:#fff; }
+  .mainBar { display:flex; gap:8px; align-items:center; justify-content:center; }
+  .mainBar .mic { background:var(--red); color:#fff; border:none; border-radius:999px; padding:14px 22px; font-size:17px; font-weight:600; box-shadow:0 6px 20px rgba(224,62,62,.3); }
+  .mainBar .round { background:#fff; border-radius:999px; padding:12px 14px; box-shadow:0 3px 12px rgba(0,0,0,.08); font-size:15px; }
+  .zoomBtns { position:absolute; right:10px; top:10px; display:flex; flex-direction:column; gap:6px; z-index:3; }
+  .zoomBtns button { background:#fff; width:40px; height:40px; padding:0; border-radius:10px; font-size:18px; box-shadow:0 2px 8px rgba(0,0,0,.06); }
+  .node { cursor:pointer; }
+  .node.drop rect { stroke:#3b6fe0 !important; stroke-width:3 !important; }
+  .node.dragging { opacity:.55; }
+
+  /* 下から出るシート */
+  dialog { border:none; border-radius:16px; padding:0; width:min(560px, calc(100vw - 20px)); max-height:calc(100dvh - 40px); color:inherit; }
+  dialog::backdrop { background:rgba(0,0,0,.3); }
+  .sheet { padding:16px; display:flex; flex-direction:column; gap:10px; }
+  .sheet h2 { font-size:17px; margin:0; display:flex; align-items:center; gap:8px; }
+  .sheet h2 span { flex:1; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  .row > button { flex:1; padding:12px; }
+  .bigMic { width:120px; height:120px; border-radius:50%; border:none; background:var(--red); color:#fff; font-size:18px; font-weight:700; margin:6px auto; display:grid; place-items:center; box-shadow:0 8px 24px rgba(224,62,62,.35); }
+  .bigMic.rec { background:#fff; color:var(--red); border:4px solid var(--red); animation:pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 14px rgba(224,62,62,.12); } }
+  .meter { display:flex; gap:3px; justify-content:center; align-items:flex-end; height:30px; }
+  .meter i { width:5px; background:var(--red); border-radius:3px; height:4px; transition:height .08s; }
+  .timer { text-align:center; font-variant-numeric:tabular-nums; color:var(--sub); }
+  .center { text-align:center; }
+  .plist { max-height:55dvh; overflow:auto; border:1px solid var(--line); border-radius:10px; }
+  .plist button { display:block; width:100%; text-align:left; border:none; border-bottom:1px solid var(--line); border-radius:0; padding:10px 12px; }
+  .plist button:disabled { opacity:.35; }
+  .menuList { display:flex; flex-direction:column; gap:8px; }
+  .menuList button { text-align:left; padding:12px 14px; }
+  pre.tx { white-space:pre-wrap; font:inherit; font-size:14px; background:var(--soft); border-radius:10px; padding:12px; max-height:55dvh; overflow:auto; margin:0; }
+  #toast { position:fixed; left:50%; top:calc(env(safe-area-inset-top) + 64px); transform:translateX(-50%) translateY(-10px); background:var(--fg); color:#fff; padding:10px 16px; border-radius:10px; font-size:14px; opacity:0; pointer-events:none; transition:.2s; z-index:50; max-width:calc(100vw - 30px); }
+  #toast.on { opacity:1; transform:translateX(-50%); }
+  #toast.bad { background:var(--red); }
+</style>
+</head>
+<body>
+
+<section id="login" class="hidden">
+  <div class="login">
+    <h1 style="font-size:22px;margin:0 0 4px">マインドマップボイス</h1>
+    <p class="hint">話した内容をAIがマインドマップにします。ログインしてください。</p>
+    <input id="lEmail" type="email" placeholder="メールアドレス" autocomplete="username">
+    <input id="lPass" type="password" placeholder="パスワード" autocomplete="current-password">
+    <button id="lBtn" class="primary">ログイン</button>
+    <div id="lErr" class="err"></div>
+  </div>
+</section>
+
+<section id="home" class="hidden">
+  <header>
+    <h1>マインドマップボイス</h1>
+    <button class="icon" id="homeMenuBtn" aria-label="メニュー">⋯</button>
+  </header>
+  <main>
+    <div id="maps" class="maps"></div>
+  </main>
+  <button class="fab" id="newBtn">🎤 話して新しいマップ</button>
+</section>
+
+<section id="mapView" class="hidden">
+  <header>
+    <button class="icon" id="backBtn" aria-label="一覧へ">‹</button>
+    <h1 id="mapTitle"></h1>
+    <small id="saveState"></small>
+    <div class="seg"><button id="vMap" class="on">マップ</button><button id="vOutline">箇条書き</button></div>
+    <button class="icon" id="undoBtn" aria-label="元に戻す">↶</button>
+    <button class="icon" id="mapMenuBtn" aria-label="メニュー">⋯</button>
+  </header>
+  <div id="stage">
+    <svg id="svg" xmlns="http://www.w3.org/2000/svg"><g id="vp"></g></svg>
+    <div class="zoomBtns"><button id="zIn">＋</button><button id="zOut">－</button><button id="zFit" title="全体を見る">⤢</button></div>
+  </div>
+  <div id="outline" class="hidden"></div>
+  <div class="bottom">
+    <div class="tools hidden" id="tools">
+      <button data-t="child">＋ 子の枝</button>
+      <button data-t="sib">＋ 横の枝</button>
+      <button data-t="edit">✎ 直す</button>
+      <button data-t="up">↑ 上へ</button>
+      <button data-t="down">↓ 下へ</button>
+      <button data-t="move">⇄ 移す</button>
+      <button data-t="fold">▸ たたむ</button>
+      <button data-t="del" class="danger">消す</button>
+    </div>
+    <div class="mainBar">
+      <button class="round" id="typeBtn">⌨︎ 文で足す</button>
+      <button class="mic" id="talkBtn">🎤 続けて話す</button>
+    </div>
+  </div>
+</section>
+
+<!-- 話す -->
+<dialog id="voice">
+  <div class="sheet">
+    <h2><span id="vTitle">話してマップを作る</span><button class="icon" data-close>✕</button></h2>
+    <div id="vHintWrap"><input id="vHint" placeholder="何のマップ？（なくてもOK　例：3/9 勉強会の構成）"></div>
+    <div id="vIdle">
+      <p class="hint center" id="vLead">思いついた順に、そのまま話してください。止めると文字になります。</p>
+      <button class="bigMic" id="recBtn">話す</button>
+      <div class="timer" id="recTime"></div>
+      <div class="meter" id="meter"></div>
+      <p class="hint center"><a href="#" id="toType">声ではなく文章で入れる</a></p>
+    </div>
+    <div id="vWork" class="hidden center"><span class="spin"></span> <span id="vWorkText"></span></div>
+    <div id="vText" class="hidden">
+      <p class="hint" id="vTextLead">話した内容（直せます）</p>
+      <textarea id="vTa" placeholder="ここに文章を貼り付けても作れます"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button id="moreBtn">🎤 続けて話す</button>
+        <button id="goBtn" class="primary">マップにする</button>
+      </div>
+      <div class="row hidden" id="asNewRow"><button id="asNewBtn">新しいマップにする</button></div>
+    </div>
+    <div id="vErr" class="err"></div>
+  </div>
+</dialog>
+
+<!-- 枝の文字を直す -->
+<dialog id="editDlg">
+  <div class="sheet">
+    <h2><span id="eTitle">枝を直す</span></h2>
+    <textarea id="eTa" style="min-height:70px"></textarea>
+    <div class="row"><button data-close>やめる</button><button id="eOk" class="primary">決める</button></div>
+  </div>
+</dialog>
+
+<!-- 移す先 -->
+<dialog id="moveDlg">
+  <div class="sheet">
+    <h2><span>どの枝の下へ移しますか</span><button class="icon" data-close>✕</button></h2>
+    <div class="plist" id="plist"></div>
+  </div>
+</dialog>
+
+<!-- マップのメニュー -->
+<dialog id="mapMenu">
+  <div class="sheet">
+    <h2><span>書き出し・そのほか</span><button class="icon" data-close>✕</button></h2>
+    <div class="menuList">
+      <button id="exPng">🖼 画像（PNG）で保存・共有</button>
+      <button id="exText">📋 箇条書きをコピー</button>
+      <button id="exShareText">↗︎ 箇条書きを共有（メモ・Notionなどへ）</button>
+      <button id="exMd">⬇︎ Markdownで保存</button>
+      <button id="exOpml">⬇︎ OPMLで保存（MindNodeなどで開ける）</button>
+      <button id="layoutBtn">↔︎ 並べ方：両側</button>
+      <button id="expandAll">すべての枝をひらく</button>
+      <button id="showTx">🗒 話した内容を見る</button>
+      <button id="delMap" class="danger">このマップを消す</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="txDlg">
+  <div class="sheet">
+    <h2><span>話した内容</span><button class="icon" data-close>✕</button></h2>
+    <pre class="tx" id="txBody"></pre>
+  </div>
+</dialog>
+
+<dialog id="homeMenu">
+  <div class="sheet">
+    <h2><span>メニュー</span><button class="icon" data-close>✕</button></h2>
+    <p class="hint" id="whoami"></p>
+    <div class="menuList"><button id="logout">ログアウト</button></div>
+  </div>
+</dialog>
+
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SB_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
+const FN = SB_URL + "/functions/v1/mindmap-voice";
+const sb = supabase.createClient(SB_URL, "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ");
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const toast = (t, bad=false, ms=2600) => { const e=$("toast"); e.textContent=t; e.classList.toggle("bad", bad); e.classList.add("on"); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove("on"), ms); };
+const show = id => { for (const s of ["login","home","mapView"]) $(s).classList.toggle("hidden", s!==id); };
+for (const b of document.querySelectorAll("[data-close]")) b.onclick = () => b.closest("dialog").close();
+for (const d of document.querySelectorAll("dialog")) d.addEventListener("click", e => { if (e.target === d && d.id !== "voice") d.close(); });
+for (const t of ["gesturestart","gesturechange"]) document.addEventListener(t, e => e.preventDefault(), { passive:false });
+let lastTouch = 0;
+document.addEventListener("touchend", e => { const n = Date.now(); if (n - lastTouch < 300 && !e.target.closest("textarea,input")) e.preventDefault(); lastTouch = n; }, { passive:false });
+
+async function token() {
+  const { data } = await sb.auth.getSession();
+  const t = data.session?.access_token;
+  if (!t) { show("login"); throw new Error("ログインしてください"); }
+  return t;
+}
+async function send(init) {
+  let r;
+  try { r = await fetch(FN, init); }
+  catch { throw new Error("通信できませんでした。電波を確かめて、もう一度お試しください"); }
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401) show("login");
+  if (!r.ok || d.error) throw new Error(d.error || `エラー(${r.status})`);
+  return d;
+}
+async function api(body) {
+  return send({ method:"POST", headers:{ "Content-Type":"application/json", Authorization:"Bearer " + await token() }, body:JSON.stringify(body) });
+}
+
+// ===== マップのデータ =====
+let doc = null;          // { id, title, tree, transcript }
+let selId = null, newIds = new Set(), hist = [], dirty = false, saveTimer = null;
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)).replace(/-/g,"").slice(0,8);
+function walk(n, f, p=null, d=0) { f(n, p, d); if (n.children) for (const c of n.children) walk(c, f, n, d+1); }
+function find(id) { let r = null; walk(doc.tree, (n, p) => { if (n.id === id) r = { node:n, parent:p }; }); return r; }
+const isAncestor = (a, b) => { let hit = false; walk(a, n => { if (n.id === b.id) hit = true; }); return hit; };
+function snapshot() { hist.push(JSON.stringify(doc.tree)); if (hist.length > 60) hist.shift(); $("undoBtn").disabled = false; }
+function changed() { dirty = true; doc.title = doc.tree.text; $("mapTitle").textContent = doc.title; setSave("…"); clearTimeout(saveTimer); saveTimer = setTimeout(save, 1200); render(); }
+function setSave(t) { $("saveState").textContent = t; }
+async function save() {
+  if (!doc || !dirty) return;
+  dirty = false; setSave("保存中");
+  try {
+    const r = await api({ action:"save", id:doc.id, title:doc.tree.text, tree:doc.tree, transcript:doc.transcript || "" });
+    doc.id = r.id; setSave("保存済み");
+    localStorage.removeItem("mv_unsaved");
+  } catch (e) {
+    dirty = true; setSave("未保存");
+    localStorage.setItem("mv_unsaved", JSON.stringify(doc));
+    toast("保存できませんでした：" + e.message, true, 4000);
+  }
+}
+
+// ===== 並べ方と描画 =====
+const COLORS = ["#e8590c","#2f9e44","#1c7ed6","#ae3ec9","#f08c00","#0c8599","#d6336c","#5c940d"];
+const FONTF = '-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif';
+const mctx = document.createElement("canvas").getContext("2d");
+const S = d => d === 0 ? { font:`700 19px ${FONTF}`, size:19, w:220, px:16, py:11, lh:26 }
+             : d === 1 ? { font:`600 16px ${FONTF}`, size:16, w:200, px:12, py:8, lh:22 }
+             : { font:`400 15px ${FONTF}`, size:15, w:190, px:10, py:6, lh:21 };
+function wrap(text, st) {
+  mctx.font = st.font; const out = []; let cur = "";
+  for (const line of String(text || " ").split("\n")) {
+    cur = "";
+    for (const ch of [...line]) { if (cur && mctx.measureText(cur + ch).width > st.w) { out.push(cur); cur = ch; } else cur += ch; }
+    out.push(cur || " ");
+  }
+  return out.slice(0, 8);
+}
+let layoutMode = localStorage.getItem("mv_layout") || "both";
+function measure(n, d) {
+  const st = S(d); n._d = d; n._st = st; n._lines = wrap(n.text, st);
+  mctx.font = st.font;
+  n._w = Math.max(...n._lines.map(l => mctx.measureText(l).width), 18) + st.px * 2;
+  n._h = n._lines.length * st.lh + st.py * 2;
+  const kids = n.collapsed ? [] : n.children;
+  for (const c of kids) measure(c, d + 1);
+  n._gap = d === 0 ? 18 : d === 1 ? 10 : 6;
+  n._kh = kids.reduce((s, c) => s + c._sh, 0) + Math.max(0, kids.length - 1) * n._gap;
+  n._sh = Math.max(n._h, n._kh);
+}
+const HG = d => d === 0 ? 56 : 34;
+function place(n, x, top, dir, color) {
+  n._dir = dir; n._color = color; n._cy = top + n._sh / 2; n._x = dir > 0 ? x : x - n._w;
+  const kids = n.collapsed ? [] : n.children;
+  let y = top + (n._sh - n._kh) / 2;
+  const cx = dir > 0 ? n._x + n._w + HG(n._d) : n._x - HG(n._d);
+  for (const c of kids) { place(c, cx, y, dir, color); y += c._sh + n._gap; }
+}
+function layout() {
+  const r = doc.tree; measure(r, 0);
+  r._x = -r._w / 2; r._cy = 0; r._color = "#2f3437";
+  const kids = r.collapsed ? [] : r.children;
+  kids.forEach((c, i) => c._ci = i);
+  let right = kids, left = [];
+  if (layoutMode === "both" && kids.length >= 2) {
+    const total = kids.reduce((s, c) => s + c._sh, 0); let acc = 0, best = 1, bestDiff = Infinity;
+    for (let i = 1; i < kids.length; i++) { acc += kids[i-1]._sh; const diff = Math.abs(total - 2 * acc); if (diff < bestDiff) { bestDiff = diff; best = i; } }
+    right = kids.slice(0, best); left = kids.slice(best);
+  }
+  const side = (arr, dir) => {
+    const h = arr.reduce((s, c) => s + c._sh, 0) + Math.max(0, arr.length - 1) * r._gap;
+    let y = -h / 2;
+    for (const c of arr) { place(c, dir > 0 ? r._x + r._w + HG(0) : r._x - HG(0), y, dir, COLORS[c._ci % COLORS.length]); y += c._sh + r._gap; }
+  };
+  side(right, 1); side(left, -1);
+}
+function nodesInOrder() { const out = []; const rec = n => { out.push(n); if (!n.collapsed) n.children.forEach(rec); }; rec(doc.tree); return out; }
+function bbox() {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const n of nodesInOrder()) { x0 = Math.min(x0, n._x); x1 = Math.max(x1, n._x + n._w); y0 = Math.min(y0, n._cy - n._h / 2); y1 = Math.max(y1, n._cy + n._h / 2); }
+  return { x0, y0, x1, y1 };
+}
+function tint(hex, a) { const v = parseInt(hex.slice(1), 16); const r = v >> 16, g = (v >> 8) & 255, b = v & 255; const m = c => Math.round(c + (255 - c) * (1 - a)); return `rgb(${m(r)},${m(g)},${m(b)})`; }
+// SVGの中身（画面と画像の書き出しで同じものを使う）
+function svgMarkup(opts = {}) {
+  const ns = nodesInOrder(); let edges = "", nodes = "";
+  for (const n of ns) {
+    if (n.collapsed || !n.children.length) continue;
+    for (const c of n.children) {
+      const px = c._dir > 0 ? n._x + n._w : n._x, py = n._cy;
+      const cx = c._dir > 0 ? c._x : c._x + c._w, cy = c._cy;
+      const dx = (cx - px) / 2;
+      const sw = n._d === 0 ? 3.2 : n._d === 1 ? 2.2 : 1.6;
+      edges += `<path d="M${px} ${py} C${px + dx} ${py},${cx - dx} ${cy},${cx} ${cy}" fill="none" stroke="${c._color}" stroke-width="${sw}" stroke-linecap="round" opacity=".85"/>`;
+    }
+  }
+  for (const n of ns) {
+    const st = n._st, y = n._cy - n._h / 2, sel = !opts.plain && n.id === selId, isNew = !opts.plain && newIds.has(n.id);
+    const fill = n._d === 0 ? "#2f3437" : n._d === 1 ? tint(n._color, .16) : (isNew ? "#fff3c4" : "#ffffff");
+    const stroke = sel ? "#3b6fe0" : n._d === 0 ? "#2f3437" : n._d === 1 ? n._color : tint(n._color, .45);
+    const color = n._d === 0 ? "#ffffff" : "#2f3437";
+    const lines = n._lines.map((l, i) => `<text x="${n._x + st.px}" y="${y + st.py + st.lh * i + st.lh * .73}" font-family='${FONTF}' font-size="${st.size}" font-weight="${n._d === 0 ? 700 : n._d === 1 ? 600 : 400}" fill="${color}">${esc(l)}</text>`).join("");
+    const fold = n.collapsed && n.children.length ? `<g><circle cx="${n._dir < 0 ? n._x - 12 : n._x + n._w + 12}" cy="${n._cy}" r="10" fill="#fff" stroke="${n._color}" stroke-width="1.5"/><text x="${n._dir < 0 ? n._x - 12 : n._x + n._w + 12}" y="${n._cy + 4}" text-anchor="middle" font-family='${FONTF}' font-size="11" fill="${n._color}">${countAll(n) - 1}</text></g>` : "";
+    nodes += `<g class="node" data-id="${n.id}"><rect x="${n._x}" y="${y}" width="${n._w}" height="${n._h}" rx="${n._d === 0 ? 14 : 10}" fill="${isNew && n._d === 1 ? "#fff3c4" : fill}" stroke="${stroke}" stroke-width="${sel ? 3 : n._d <= 1 ? 1.6 : 1.2}"/>${lines}${fold}</g>`;
+  }
+  return edges + nodes;
+}
+const countAll = n => { let c = 0; walk(n, () => c++); return c; };
+
+let view = { x:0, y:0, k:1 };
+function applyView() { $("vp").setAttribute("transform", `translate(${view.x} ${view.y}) scale(${view.k})`); }
+function render() {
+  if (!doc) return;
+  layout();
+  $("vp").innerHTML = svgMarkup();
+  applyView();
+  renderOutline();
+  const has = !!selId && !!find(selId);
+  $("tools").classList.toggle("hidden", !has);
+  if (has) {
+    const { node } = find(selId), root = node === doc.tree;
+    for (const t of ["sib","up","down","move","del"]) document.querySelector(`[data-t="${t}"]`).disabled = root;
+    const fb = document.querySelector('[data-t="fold"]');
+    fb.disabled = !node.children.length; fb.textContent = node.collapsed ? "▾ ひらく" : "▸ たたむ";
+  }
+}
+function fit() {
+  const st = $("stage").getBoundingClientRect(); if (!st.width) return;
+  const b = bbox(), pad = 24, bottomPad = 130;
+  const k = Math.min((st.width - pad * 2) / (b.x1 - b.x0), (st.height - pad - bottomPad) / (b.y1 - b.y0), 1.15);
+  view.k = Math.max(.2, k);
+  view.x = st.width / 2 - ((b.x0 + b.x1) / 2) * view.k;
+  view.y = (st.height - bottomPad + pad) / 2 - ((b.y0 + b.y1) / 2) * view.k;
+  applyView();
+}
+function zoomAt(f, cx, cy) {
+  const k = Math.min(3, Math.max(.15, view.k * f)); const r = k / view.k;
+  view.x = cx - (cx - view.x) * r; view.y = cy - (cy - view.y) * r; view.k = k; applyView();
+}
+function centerOn(id) {
+  const f = find(id); if (!f) return; const n = f.node; const st = $("stage").getBoundingClientRect();
+  const sx = view.x + (n._x + n._w / 2) * view.k, sy = view.y + n._cy * view.k;
+  if (sx < 30 || sx > st.width - 30 || sy < 30 || sy > st.height - 150) { view.x += st.width / 2 - sx; view.y += (st.height - 120) / 2 - sy; applyView(); }
+}
+
+// ===== 指での操作（動かす・拡大・選ぶ・枝を引っぱって移す）=====
+const svg = $("svg"); const pts = new Map(); let g = null, lastTap = { id:null, t:0 };
+const local = (e) => { const r = svg.getBoundingClientRect(); return { x:e.clientX - r.left, y:e.clientY - r.top }; };
+svg.addEventListener("pointerdown", e => {
+  svg.setPointerCapture(e.pointerId); pts.set(e.pointerId, local(e));
+  if (pts.size === 1) {
+    const el = e.target.closest(".node"); const id = el?.dataset.id || null;
+    const p = local(e);
+    g = { type:"pan", sx:p.x, sy:p.y, vx:view.x, vy:view.y, id, moved:false };
+    if (id && id === selId && id !== doc.tree.id) g.type = "drag";
+  } else if (pts.size === 2) {
+    const [a, b] = [...pts.values()];
+    g = { type:"pinch", d0:Math.hypot(a.x - b.x, a.y - b.y), k0:view.k, vx:view.x, vy:view.y, mx:(a.x + b.x) / 2, my:(a.y + b.y) / 2, moved:true };
+    clearDrag();
+  }
+});
+let dropEl = null;
+function clearDrag() { for (const el of svg.querySelectorAll(".dragging")) { el.classList.remove("dragging"); el.removeAttribute("transform"); el.style.pointerEvents = ""; } if (dropEl) dropEl.classList.remove("drop"); dropEl = null; }
+svg.addEventListener("pointermove", e => {
+  if (!pts.has(e.pointerId) || !g) return;
+  pts.set(e.pointerId, local(e)); const p = local(e);
+  if (g.type === "pinch") {
+    if (pts.size !== 2) return;
+    const [a, b] = [...pts.values()];
+    const k = Math.min(3, Math.max(.15, g.k0 * Math.hypot(a.x - b.x, a.y - b.y) / g.d0));
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    view.k = k; view.x = mx - (g.mx - g.vx) * (k / g.k0); view.y = my - (g.my - g.vy) * (k / g.k0); applyView(); return;
+  }
+  const dx = p.x - g.sx, dy = p.y - g.sy;
+  if (!g.moved && Math.hypot(dx, dy) < 7) return;
+  g.moved = true;
+  if (g.type === "pan") { view.x = g.vx + dx; view.y = g.vy + dy; applyView(); }
+  else if (g.type === "drag") {
+    const el = svg.querySelector(`.node[data-id="${g.id}"]`);
+    if (el) { el.classList.add("dragging"); el.style.pointerEvents = "none"; el.setAttribute("transform", `translate(${dx / view.k} ${dy / view.k})`); }
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".node");
+    if (dropEl && dropEl !== over) dropEl.classList.remove("drop");
+    dropEl = null;
+    if (over && over.dataset.id !== g.id) { const t = find(over.dataset.id), s = find(g.id); if (t && s && !isAncestor(s.node, t.node)) { dropEl = over; over.classList.add("drop"); } }
+  }
+});
+function endPointer(e) {
+  if (!pts.has(e.pointerId)) return;
+  pts.delete(e.pointerId);
+  if (!g) return;
+  if (g.type === "pinch") { if (pts.size === 0) g = null; return; }
+  if (g.type === "drag" && g.moved) {
+    const target = dropEl?.dataset.id; clearDrag();
+    if (target) moveNode(g.id, target); else render();
+  } else if (!g.moved) {
+    const now = Date.now();
+    if (g.id) {
+      if (lastTap.id === g.id && now - lastTap.t < 380) { selId = g.id; render(); editNode(g.id); lastTap = { id:null, t:0 }; }
+      else { selId = g.id; render(); lastTap = { id:g.id, t:now }; }
+    } else { selId = null; render(); }
+  }
+  g = null;
+}
+svg.addEventListener("pointerup", endPointer);
+svg.addEventListener("pointercancel", e => { clearDrag(); endPointer(e); });
+svg.addEventListener("wheel", e => { e.preventDefault(); const p = local(e); if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY / 200), p.x, p.y); else { view.x -= e.deltaX; view.y -= e.deltaY; applyView(); } }, { passive:false });
+$("zIn").onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(1.25, r.width / 2, r.height / 2); };
+$("zOut").onclick = () => { const r = svg.getBoundingClientRect(); zoomAt(.8, r.width / 2, r.height / 2); };
+$("zFit").onclick = fit;
+window.addEventListener("resize", () => { if (doc && !$("mapView").classList.contains("hidden")) render(); });
+
+// ===== 箇条書きの表示 =====
+let viewMode = "map";
+function renderOutline() {
+  if (viewMode !== "outline") return;
+  let h = "";
+  const rec = (n, d, color) => {
+    const c = d === 0 ? "#2f3437" : color;
+    h += `<div class="orow d${Math.min(d,2)}${n.id === selId ? " sel" : ""}${newIds.has(n.id) ? " new" : ""}" data-id="${n.id}" style="padding-left:${8 + d * 20}px">
+      <span class="tw" data-fold="${n.children.length ? n.id : ""}">${n.children.length ? (n.collapsed ? "▸" : "▾") : ""}</span>
+      <span class="b" style="background:${c}"></span><span class="t">${esc(n.text)}</span></div>`;
+    if (!n.collapsed) n.children.forEach((k, i) => rec(k, d + 1, d === 0 ? COLORS[i % COLORS.length] : color));
+  };
+  rec(doc.tree, 0, "#2f3437");
+  $("outline").innerHTML = h;
+}
+$("outline").onclick = e => {
+  const f = e.target.closest("[data-fold]");
+  if (f && f.dataset.fold) { const x = find(f.dataset.fold); snapshot(); x.node.collapsed = !x.node.collapsed; changed(); return; }
+  const row = e.target.closest(".orow"); if (!row) return;
+  if (selId === row.dataset.id) { editNode(row.dataset.id); return; }
+  selId = row.dataset.id; render();
+};
+function setView(m) {
+  viewMode = m; $("vMap").classList.toggle("on", m === "map"); $("vOutline").classList.toggle("on", m === "outline");
+  $("stage").classList.toggle("hidden", m !== "map"); $("outline").classList.toggle("hidden", m !== "outline");
+  render(); if (m === "map") fit();
+}
+$("vMap").onclick = () => setView("map");
+$("vOutline").onclick = () => setView("outline");
+
+// ===== 枝を直す・足す・移す =====
+function ask(title, value) {
+  return new Promise(res => {
+    $("eTitle").textContent = title; $("eTa").value = value || "";
+    const d = $("editDlg"); let done = false;
+    $("eOk").onclick = () => { done = true; d.close(); res($("eTa").value.trim()); };
+    d.onclose = () => { if (!done) res(null); };
+    d.showModal(); setTimeout(() => { $("eTa").focus(); $("eTa").select(); }, 50);
+  });
+}
+$("eTa").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("eOk").click(); } });
+async function editNode(id) {
+  const f = find(id); if (!f) return;
+  const t = await ask(f.node === doc.tree ? "中心のテーマを直す" : "枝を直す", f.node.text);
+  if (!t || t === f.node.text) return;
+  snapshot(); f.node.text = t; changed();
+}
+async function addChild(id) {
+  const f = find(id); const t = await ask("子の枝を足す", ""); if (!t) return;
+  snapshot(); const n = { id:uid(), text:t, children:[] }; f.node.children.push(n); f.node.collapsed = false; selId = n.id; changed(); centerOn(n.id);
+}
+async function addSibling(id) {
+  const f = find(id); if (!f?.parent) return; const t = await ask("横の枝を足す", ""); if (!t) return;
+  snapshot(); const n = { id:uid(), text:t, children:[] }; const arr = f.parent.children; arr.splice(arr.indexOf(f.node) + 1, 0, n); selId = n.id; changed(); centerOn(n.id);
+}
+function moveNode(id, targetId) {
+  const s = find(id), t = find(targetId);
+  if (!s?.parent || !t || isAncestor(s.node, t.node) || s.parent === t.node) { if (s?.parent === t?.node) toast("もうその枝の下にあります"); render(); return; }
+  snapshot(); s.parent.children.splice(s.parent.children.indexOf(s.node), 1); t.node.children.push(s.node); t.node.collapsed = false; selId = id; changed();
+  toast(`「${t.node.text}」の下へ移しました`);
+}
+function shift(id, dir) {
+  const f = find(id); if (!f?.parent) return; const arr = f.parent.children, i = arr.indexOf(f.node), j = i + dir;
+  if (j < 0 || j >= arr.length) return; snapshot(); [arr[i], arr[j]] = [arr[j], arr[i]]; changed();
+}
+function openMove(id) {
+  const s = find(id); if (!s) return; let h = "";
+  const rec = (n, d) => { const bad = isAncestor(s.node, n) || n === s.parent; h += `<button data-p="${n.id}" ${bad ? "disabled" : ""} style="padding-left:${12 + d * 18}px">${d === 0 ? "◎ " : "・"}${esc(n.text)}</button>`; n.children.forEach(c => rec(c, d + 1)); };
+  rec(doc.tree, 0); $("plist").innerHTML = h; $("moveDlg").showModal();
+  $("plist").onclick = e => { const b = e.target.closest("[data-p]"); if (!b || b.disabled) return; $("moveDlg").close(); moveNode(id, b.dataset.p); };
+}
+function delNode(id) {
+  const f = find(id); if (!f?.parent) return;
+  const n = countAll(f.node) - 1;
+  if (n && !confirm(`「${f.node.text}」と、その下の${n}本の枝を消しますか？（↶で戻せます）`)) return;
+  snapshot(); f.parent.children.splice(f.parent.children.indexOf(f.node), 1); selId = f.parent.id; changed();
+}
+$("tools").onclick = e => {
+  const b = e.target.closest("[data-t]"); if (!b || !selId) return; const t = b.dataset.t;
+  if (t === "child") addChild(selId); else if (t === "sib") addSibling(selId); else if (t === "edit") editNode(selId);
+  else if (t === "up") shift(selId, -1); else if (t === "down") shift(selId, 1); else if (t === "move") openMove(selId);
+  else if (t === "del") delNode(selId);
+  else if (t === "fold") { const f = find(selId); snapshot(); f.node.collapsed = !f.node.collapsed; changed(); }
+};
+$("undoBtn").onclick = () => { if (!hist.length) return; doc.tree = JSON.parse(hist.pop()); $("undoBtn").disabled = !hist.length; if (selId && !find(selId)) selId = null; changed(); };
+
+// ===== 一覧 =====
+async function loadList() {
+  $("maps").innerHTML = `<div class="empty"><span class="spin"></span></div>`;
+  try {
+    const { maps } = await api({ action:"list" });
+    $("maps").innerHTML = maps.length ? maps.map((m, i) => `<button class="mapItem" data-id="${m.id}"><span class="dot" style="background:${tint(COLORS[i % COLORS.length], .18)}">🧠</span><span style="flex:1;min-width:0"><b>${esc(m.title)}</b><span>${fmtDate(m.updated_at)}・枝 ${Math.max(0, m.count - 1)}本</span></span></button>`).join("")
+      : `<div class="empty">まだマップがありません。<br>下の「話して新しいマップ」を押して、思いついたことを話してみてください。</div>`;
+  } catch (e) { $("maps").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+const fmtDate = s => { const d = new Date(s); return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; };
+$("maps").onclick = async e => {
+  const b = e.target.closest(".mapItem"); if (!b) return;
+  try { const { map } = await api({ action:"get", id:b.dataset.id }); openDoc(map); } catch (er) { toast(er.message, true); }
+};
+function openDoc(m) {
+  doc = { id:m.id || null, title:m.tree.text, tree:m.tree, transcript:m.transcript || "" };
+  selId = null; hist = []; $("undoBtn").disabled = true; dirty = false; setSave(m.id ? "保存済み" : "");
+  $("mapTitle").textContent = doc.tree.text;
+  show("mapView"); setView(viewMode);
+  requestAnimationFrame(fit);
+}
+$("backBtn").onclick = async () => { clearTimeout(saveTimer); await save(); doc = null; show("home"); loadList(); };
+$("newBtn").onclick = () => openVoice("new");
+$("talkBtn").onclick = () => openVoice("add");
+$("typeBtn").onclick = () => openVoice("add", true);
+
+// ===== 声で話す =====
+let vMode = "new", rec = null, chunks = [], stream = null, recStart = 0, recTimer = null, audioCtx = null, raf = null;
+$("meter").innerHTML = "<i></i>".repeat(16);
+function vState(s, text) {
+  $("vIdle").classList.toggle("hidden", s !== "idle" && s !== "rec");
+  $("vWork").classList.toggle("hidden", s !== "work"); $("vWorkText").textContent = text || "";
+  $("vText").classList.toggle("hidden", s !== "text");
+  $("recBtn").classList.toggle("rec", s === "rec"); $("recBtn").textContent = s === "rec" ? "止める" : "話す";
+  $("toType").parentElement.classList.toggle("hidden", s === "rec");
+  if (s !== "rec") { $("recTime").textContent = ""; for (const i of $("meter").children) i.style.height = "4px"; }
+}
+function openVoice(mode, typing = false) {
+  vMode = mode; $("vErr").textContent = ""; $("vTa").value = "";
+  $("vTitle").textContent = mode === "new" ? "話してマップを作る" : "このマップに足す";
+  $("vHintWrap").classList.toggle("hidden", mode !== "new"); $("vHint").value = "";
+  $("vLead").textContent = mode === "new" ? "思いついた順に、そのまま話してください。止めると文字になります。" : "足したいことを話してください。合う枝の下にAIが足します。今ある枝は消しません。";
+  $("goBtn").textContent = mode === "new" ? "マップにする" : "このマップに足す";
+  $("asNewRow").classList.toggle("hidden", mode === "new");
+  vState(typing ? "text" : "idle");
+  $("vTextLead").textContent = typing ? "文章を入れてください（貼り付けもできます）" : "話した内容（直せます）";
+  $("voice").showModal();
+}
+$("voice").addEventListener("close", () => stopRec(true));
+$("voice").addEventListener("cancel", e => { if (rec || $("vWork").offsetParent) e.preventDefault(); });
+$("toType").onclick = e => { e.preventDefault(); vState("text"); $("vTextLead").textContent = "文章を入れてください（貼り付けもできます）"; setTimeout(() => $("vTa").focus(), 50); };
+$("recBtn").onclick = () => rec ? stopRec(false) : startRec();
+$("moreBtn").onclick = () => startRec();
+async function startRec() {
+  $("vErr").textContent = "";
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true } }); }
+  catch { $("vErr").textContent = "マイクを使えませんでした。iPhoneの設定でマイクを許可するか、「文章で入れる」でキーボードの音声入力を使ってください。"; vState($("vTa").value ? "text" : "idle"); return; }
+  const type = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"].find(t => window.MediaRecorder?.isTypeSupported?.(t)) || "";
+  try { rec = new MediaRecorder(stream, type ? { mimeType:type } : undefined); }
+  catch { $("vErr").textContent = "この端末では録音できませんでした。「文章で入れる」を使ってください。"; stream.getTracks().forEach(t => t.stop()); return; }
+  chunks = []; rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  rec.onstop = onRecStop; rec.start(1000); recStart = Date.now();
+  vState("rec");
+  recTimer = setInterval(() => { const s = Math.floor((Date.now() - recStart) / 1000); $("recTime").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; if (s >= 15 * 60) stopRec(false); }, 300);
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)(); const an = audioCtx.createAnalyser(); an.fftSize = 64;
+    audioCtx.createMediaStreamSource(stream).connect(an); const buf = new Uint8Array(an.frequencyBinCount); const bars = [...$("meter").children];
+    const tick = () => { an.getByteFrequencyData(buf); bars.forEach((b, i) => b.style.height = Math.max(4, buf[i + 1] / 255 * 30) + "px"); raf = requestAnimationFrame(tick); }; tick();
+  } catch {}
+}
+let discard = false;
+function stopRec(drop) {
+  clearInterval(recTimer); cancelAnimationFrame(raf); try { audioCtx?.close(); } catch {} audioCtx = null;
+  if (rec && rec.state !== "inactive") { discard = drop; rec.stop(); } else rec = null;
+  stream?.getTracks().forEach(t => t.stop()); stream = null;
+}
+async function onRecStop() {
+  const r = rec; rec = null; if (discard) { discard = false; return; }
+  const secs = (Date.now() - recStart) / 1000;
+  const blob = new Blob(chunks, { type:r.mimeType || "audio/mp4" });
+  if (secs < 1 || blob.size < 1000) { vState($("vTa").value ? "text" : "idle"); $("vErr").textContent = "短すぎて聞き取れませんでした。もう一度話してください。"; return; }
+  vState("work", "文字にしています…");
+  try {
+    const fd = new FormData(); const ext = (r.mimeType || "").includes("webm") ? "webm" : "m4a";
+    fd.append("action", "transcribe"); fd.append("file", blob, "voice." + ext); fd.append("seconds", String(Math.round(secs)));
+    const hint = [$("vHint").value, doc && vMode === "add" ? doc.tree.text : ""].filter(Boolean).join("、"); if (hint) fd.append("hint", hint);
+    const d = await send({ method:"POST", headers:{ Authorization:"Bearer " + await token() }, body:fd });
+    const prev = $("vTa").value.trim();
+    $("vTa").value = (prev ? prev + "\n" : "") + (d.text || "");
+    vState("text"); $("vTextLead").textContent = "話した内容（直せます）";
+    if (!d.text) $("vErr").textContent = "声が聞き取れませんでした。もう一度話すか、文章で入れてください。";
+  } catch (e) { vState($("vTa").value ? "text" : "idle"); $("vErr").textContent = e.message; }
+}
+const stamp = () => { const d = new Date(); return `【${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}】`; };
+$("goBtn").onclick = () => vMode === "new" ? buildNew() : extendMap();
+$("asNewBtn").onclick = () => buildNew();
+async function buildNew() {
+  const text = $("vTa").value.trim(); if (!text) { $("vErr").textContent = "話した内容が空です"; return; }
+  $("vErr").textContent = ""; vState("work", "マップにしています…（10〜30秒）");
+  try {
+    const d = await api({ action:"build", text, hint:$("vHint").value.trim() });
+    $("voice").close();
+    newIds = new Set(); openDoc({ id:null, tree:d.tree, transcript:stamp() + "\n" + text + "\n" });
+    dirty = true; save();
+    toast(`枝を${d.count - 1}本つくりました`);
+  } catch (e) { vState("text"); $("vErr").textContent = e.message; }
+}
+async function extendMap() {
+  const text = $("vTa").value.trim(); if (!text) { $("vErr").textContent = "話した内容が空です"; return; }
+  $("vErr").textContent = ""; vState("work", "枝を足しています…（10〜30秒）");
+  try {
+    const before = new Set(); walk(doc.tree, n => before.add(n.id));
+    const d = await api({ action:"extend", tree:doc.tree, text });
+    $("voice").close();
+    snapshot(); doc.tree = d.tree; doc.transcript = (doc.transcript || "") + "\n" + stamp() + "\n" + text + "\n";
+    newIds = new Set(); walk(doc.tree, n => { if (!before.has(n.id)) newIds.add(n.id); });
+    selId = null; changed(); if (viewMode === "map") fit();
+    toast(`枝を${newIds.size}本足しました（黄色）`);
+    setTimeout(() => { newIds = new Set(); render(); }, 15000);
+  } catch (e) { vState("text"); $("vErr").textContent = e.message; }
+}
+
+// ===== 書き出し =====
+$("mapMenuBtn").onclick = () => { $("layoutBtn").textContent = "↔︎ 並べ方：" + (layoutMode === "both" ? "両側（押すと右だけ）" : "右だけ（押すと両側）"); $("mapMenu").showModal(); };
+function toText(n = doc.tree) { let s = n.text + "\n"; const rec = (x, d) => { for (const c of x.children) { s += "  ".repeat(d) + "- " + c.text + "\n"; rec(c, d + 1); } }; rec(n, 0); return s; }
+function toMd(n = doc.tree) { let s = "# " + n.text + "\n\n"; const rec = (x, d) => { for (const c of x.children) { s += (d === 0 ? "\n## " + c.text + "\n\n" : "  ".repeat(d - 1) + "- " + c.text + "\n"); rec(c, d + 1); } }; rec(n, 0); return s.replace(/\n{3,}/g, "\n\n"); }
+function toOpml(n = doc.tree) {
+  const x = s => esc(s).replace(/\n/g, "&#10;");
+  const rec = (m, d) => "  ".repeat(d) + `<outline text="${x(m.text)}"` + (m.children.length ? ">\n" + m.children.map(c => rec(c, d + 1)).join("") + "  ".repeat(d) + "</outline>\n" : "/>\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n<head><title>${x(n.text)}</title></head>\n<body>\n${rec(n, 1)}</body>\n</opml>\n`;
+}
+const fname = ext => (doc.tree.text.replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 40) || "mindmap") + "." + ext;
+async function shareOrDownload(blob, name) {
+  const file = new File([blob], name, { type:blob.type });
+  if (navigator.canShare?.({ files:[file] })) { try { await navigator.share({ files:[file], title:doc.tree.text }); return; } catch (e) { if (e.name === "AbortError") return; } }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+$("exText").onclick = async () => { try { await navigator.clipboard.writeText(toText()); toast("箇条書きをコピーしました"); } catch { toast("コピーできませんでした", true); } };
+$("exShareText").onclick = async () => { const t = toText(); if (navigator.share) { try { await navigator.share({ title:doc.tree.text, text:t }); } catch {} } else { await navigator.clipboard.writeText(t); toast("箇条書きをコピーしました"); } };
+$("exMd").onclick = () => shareOrDownload(new Blob([toMd()], { type:"text/markdown" }), fname("md"));
+$("exOpml").onclick = () => shareOrDownload(new Blob([toOpml()], { type:"text/x-opml" }), fname("opml"));
+$("exPng").onclick = async () => {
+  const b = $("exPng"); b.disabled = true;
+  try {
+    const old = { sel:selId, fold:[] };
+    // 画像はたたんだ枝もひらいた状態で、全部を書き出す
+    walk(doc.tree, n => { if (n.collapsed) { old.fold.push(n); n.collapsed = false; } });
+    layout(); const bx = bbox(), pad = 40, w = bx.x1 - bx.x0 + pad * 2, h = bx.y1 - bx.y0 + pad * 2;
+    const inner = svgMarkup({ plain:true });
+    old.fold.forEach(n => n.collapsed = true); render();
+    const svgText = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${bx.x0 - pad} ${bx.y0 - pad} ${w} ${h}"><rect x="${bx.x0 - pad}" y="${bx.y0 - pad}" width="${w}" height="${h}" fill="#ffffff"/>${inner}</svg>`;
+    const img = new Image(); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgText); await img.decode();
+    const scale = Math.max(1, Math.min(3, Math.sqrt(15e6 / (w * h))));
+    const c = document.createElement("canvas"); c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+    const cx = c.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, c.width, c.height); cx.drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, "image/png"));
+    await shareOrDownload(blob, fname("png"));
+  } catch (e) { toast("画像にできませんでした：" + e.message, true); }
+  finally { b.disabled = false; }
+};
+$("layoutBtn").onclick = () => { layoutMode = layoutMode === "both" ? "right" : "both"; localStorage.setItem("mv_layout", layoutMode); $("mapMenu").close(); render(); fit(); };
+$("expandAll").onclick = () => { snapshot(); walk(doc.tree, n => { n.collapsed = false; }); $("mapMenu").close(); changed(); fit(); };
+$("showTx").onclick = () => { $("txBody").textContent = (doc.transcript || "").trim() || "（まだありません）"; $("mapMenu").close(); $("txDlg").showModal(); };
+$("delMap").onclick = async () => {
+  if (!confirm(`「${doc.tree.text}」を消しますか？元に戻せません。`)) return;
+  try { clearTimeout(saveTimer); dirty = false; if (doc.id) await api({ action:"remove", id:doc.id }); $("mapMenu").close(); doc = null; show("home"); loadList(); toast("消しました"); }
+  catch (e) { toast(e.message, true); }
+};
+
+// ===== ログイン =====
+$("lBtn").onclick = async () => {
+  $("lErr").textContent = "";
+  const { error } = await sb.auth.signInWithPassword({ email:$("lEmail").value.trim(), password:$("lPass").value });
+  if (error) { $("lErr").textContent = "ログインできませんでした：" + error.message; return; }
+  start();
+};
+$("homeMenuBtn").onclick = async () => { const { data } = await sb.auth.getUser(); $("whoami").textContent = data.user ? `ログイン中：${data.user.email}` : ""; $("homeMenu").showModal(); };
+$("logout").onclick = async () => { await sb.auth.signOut(); $("homeMenu").close(); show("login"); };
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
+
+async function start() {
+  const { data } = await sb.auth.getSession();
+  if (!data.session) { show("login"); return; }
+  show("home"); loadList();
+  const un = localStorage.getItem("mv_unsaved");
+  if (un) { try { const d = JSON.parse(un); if (confirm(`保存できていなかった「${d.tree.text}」があります。開きますか？`)) { openDoc(d); dirty = true; save(); } else localStorage.removeItem("mv_unsaved"); } catch { localStorage.removeItem("mv_unsaved"); } }
+}
+start();
+</script>
+</body>
+</html>
