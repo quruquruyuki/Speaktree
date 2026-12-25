@@ -1,6 +1,6 @@
 {
-  "name": "マインドマップボイス",
-  "short_name": "マップボイス",
+  "name": "Speaktree",
+  "short_name": "Speaktree",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
