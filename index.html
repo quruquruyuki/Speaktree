@@ -748,7 +748,7 @@ $("delMap").onclick = async () => {
 $("lBtn").onclick = async () => {
   $("lErr").textContent = "";
   const { error } = await sb.auth.signInWithPassword({ email:$("lEmail").value.trim(), password:$("lPass").value });
-  if (error) { $("lErr").textContent = "ログインできませんでした：" + error.message; return; }
+  if (error) { $("lErr").textContent = "ログインできませんでした：" + error.message; window.Motion?.shake($("lErr").closest("form")||$("lErr").parentElement); return; }
   start();
 };
 $("homeMenuBtn").onclick = async () => { const { data } = await sb.auth.getUser(); $("whoami").textContent = data.user ? `ログイン中：${data.user.email}` : ""; $("homeMenu").showModal(); };
